@@ -12,8 +12,11 @@ Aplicació web (un sol fitxer, `index.html`, sense dependències) que llegeix un
 ## Criteris
 
 - Els noms es normalitzen: s'elimina l'asterisc final i el text final entre parèntesis, i s'agrupen sense distingir majúscules.
-- Hores per disciplina = suma de les hores de totes les assignatures que hi pertanyen.
-- Les activitats transversals (TFG/TFM, pràctiques externes, laboratoris integrats, Temes de ciència actual) no surten al núvol per defecte; es poden incloure amb una casella.
-- Per defecte l'àrea de cada paraula és proporcional a les hores (opcionalment, l'alçada).
+- Cada assignatura s'identifica pel **codi**: les files repetides d'un mateix codi se sumen, i codis diferents amb el mateix nom (grups o graus diferents) compten com a assignatures diferents.
+- Hores per disciplina = suma de les hores de totes les assignatures que hi pertanyen. Una assignatura amb dues disciplines reparteix les hores (50 % a cadascuna), no les compta dues vegades.
+- Les activitats transversals (TFG/TFM, pràctiques externes, laboratoris integrats) no surten al núvol per defecte; es poden incloure amb una casella.
+- Mida de la paraula: l'àrea és proporcional a les hores (opcionalment, l'alçada).
+- To del color: l'àrea temàtica — Genètica (Genètica, Genètica molecular, Biologia molecular, Temes de ciència actual); Genòmica i evolució (Genòmica, Genètica de poblacions, Evolució, Biologia del desenvolupament); Bioinformàtica i dades (Ciència de dades, Bioestadística, Bioinformàtica, Tècniques instrumentals); Mutagènesi i salut (Genètica del càncer, Genètica mèdica, Mutagènesi, Una Sola Salut, Farmacologia); Altres àrees (la resta).
+- Intensitat del color: nombre d'assignatures (codis diferents) que alimenten la disciplina; més intens, més assignatures.
 
 Les dades d'exemple incloses corresponen a `assignatures_GT.xlsx`.
