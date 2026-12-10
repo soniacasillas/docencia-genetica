@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Docència de Unitat de Genètica en Paraules Clau</title>
+<meta name="claude:search" content="Eina que llegeix una taula d'assignatures amb hores de docència (Excel o text enganxat), assigna cada assignatura a una disciplina i dibuixa un núvol de paraules ponderat per hores. Mostra la taula de disciplines amb pesos, la correspondència assignatura-disciplina editable i les files originals. Semblant a un generador de word cloud amb anàlisi de dades.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical, calm, a departmental report that is also a tool.
+   IDEA: a stained karyotype slide: words are bands, coloured by area like Giemsa/fluorescent stains.
+   PICTURE: the word cloud itself, large, right under the title and loader.
+   COLOUR and TYPE: white / near-black ground; magenta (genètica), teal (microbiologia), blue (computacional), amber (altres), grey (transversal). Archivo throughout.
+   LAYOUT: loader strip, cloud band, then the three tables (disciplines, mapping, raw rows). */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1214);--ink:light-dark(#14181b,#e9eef0);--mut:light-dark(#5d666d,#9aa6ad);--line:light-dark(#e2e6e9,#263036);--soft:light-dark(#f4f6f7,#161c1f);
+--gen:light-dark(#c2185b,#ff6fa5);--mic:light-dark(#00796b,#3fd1bd);--com:light-dark(#1f5fd1,#7fa8ff);--alt:light-dark(#c46a00,#ffb054);--tra:light-dark(#8a9198,#77828a);--acc:light-dark(#c2185b,#ff6fa5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(22px,3.5vw,48px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;font-weight:800;margin:0 0 10px;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;margin:0 0 6px;font-weight:800}
+p{margin:0 0 12px;max-width:70ch}.mut{color:var(--mut)}.small{font-size:13px}
+.load{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px}
+button,.btn{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+button.pri,.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.btn:focus-within{outline:3px solid var(--com);outline-offset:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+textarea{width:100%;min-height:140px;font:14px ui-monospace,monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.drop{border:2px dashed transparent;border-radius:12px}.drop.on{border-color:var(--acc)}
+.status{font-size:14px;color:var(--mut)}
+.ctrls{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;font-size:14px;margin:10px 0}
+.ctrls label{display:flex;gap:6px;align-items:center;min-height:44px}
+select,input[type=number]{font:16px Archivo,sans-serif;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--acc)}
+.fig{position:relative;height:clamp(360px,56vw,600px);background:var(--soft);border-radius:14px;overflow:hidden}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin-top:10px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--mut);position:sticky;top:0;background:var(--bg)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.bar{height:10px;border-radius:3px;min-width:2px}
+.scroll{overflow-x:auto}.tall{max-height:560px;overflow:auto;border:1px solid var(--line);border-radius:10px}
+td input.map{width:100%;min-width:12em;font:15px Archivo,sans-serif;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.tag{font-size:12px;padding:2px 7px;border-radius:99px;background:var(--soft);white-space:nowrap}
+.tag.rule{background:light-dark(#fff3d6,#3a2c0c)}.tag.none{background:light-dark(#ffd9e5,#4a1426)}.tag.man{background:light-dark(#d9ecff,#13294a)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:28px 0 10px}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.kpi{display:flex;flex-wrap:wrap;gap:8px 28px;margin:6px 0 14px;font-size:15px}.kpi b{font-size:22px;display:block;line-height:1.1}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+<section class="band">
+<h1>Docència de Unitat de Genètica en Paraules Clau</h1>
+<p class="mut">Cada assignatura s'assigna a una o més disciplines; la mida de cada paraula és proporcional a les hores totals que hi dediquem, sumades entre totes les assignatures.</p>
+<div class="load drop" id="drop">
+<label class="btn pri" style="display:inline-flex;align-items:center">Carrega un Excel o CSV<input type="file" id="file" accept=".xlsx,.csv,.tsv,.txt"></label>
+<button id="reset">Torna a la taula d'exemple</button>
+<span class="status" id="status"></span>
+</div>
+<details style="margin-top:8px"><summary>O enganxa la taula (copiada d'Excel: codi, nom, hores)</summary>
+<textarea id="paste" placeholder="Codi&#9;Nom&#9;Planificació prevista"></textarea>
+<button id="go" class="pri" style="margin-top:8px">Analitza el text enganxat</button></details>
+</section>
+
+<section class="band" style="padding-top:0">
+<div class="kpi" id="kpi"></div>
+<div class="ctrls">
+<label><input type="checkbox" id="tra"> Inclou activitats transversals (TFG/TFM, pràctiques, laboratoris integrats)</label>
+<label>Mida segons <select id="scale"><option value="area">àrea ∝ hores</option><option value="lin">alçada ∝ hores</option></select></label>
+<label>Màx. paraules <input type="number" id="maxw" value="60" min="5" max="200" style="width:5em"></label>
+</div>
+<div class="fig" id="fig"><svg id="cloud" role="img" aria-label="Núvol de paraules de disciplines"></svg></div>
+<div class="legend" id="legend"></div>
+<div class="ctrls"><button id="dlsvg">Descarrega SVG</button><button id="dlpng">Descarrega PNG</button></div>
+
+<div class="row"><div><h2>1 · Pes de cada disciplina</h2><p class="mut small">Hores = suma de les hores de totes les files de les assignatures assignades (les assignatures amb diverses disciplines es reparteixen segons el pes indicat). % sobre el total mostrat al núvol.</p></div><button id="cpd">Copia la taula (TSV)</button></div>
+<div class="scroll"><table class="stack" id="tdis"></table></div>
+
+<div class="row"><div><h2>2 · Assignatura → disciplina</h2><p class="mut small">Edita la columna «Disciplina» per corregir-la. Diverses disciplines: <code>Genòmica; Bioinformàtica</code> (a parts iguals) o <code>Genòmica:70; Bioinformàtica:30</code>. Els canvis es recorden en aquest navegador.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="cpm">Copia la taula (TSV)</button><button id="clr">Esborra les correccions</button></div></div>
+<div class="tall"><table class="stack" id="tmap"></table></div>
+
+<details style="margin-top:24px"><summary>3 · Files originals llegides i normalitzades</summary>
+<div class="tall"><table class="stack" id="traw"></table></div>
+<p style="margin-top:8px"><button id="cpr">Copia la taula (TSV)</button></p></details>
+<p class="mut small" style="margin-top:24px">Origen: el nom s'agrupa en minúscules, sense l'asterisc final ni el text entre parèntesis (p. ex. «(UB, UAB)»). «diccionari» = assignació revisada (inclou TFG/TFM, pràctiques i laboratoris, reconeguts pel nom); «regla» = deduïda per paraules clau (revisa-la); «manual» = editada aquí.</p>
+</section>
+
+<script>
+{
+const DEFAULT_ROWS=[[107389, "Bases de Dades (UAB)", "139,95"], [107393, "Filogenòmica i Genòmica Comparativa (UB, UAB)", "139,05"], [107396, "Genètica de Poblacions i Evolució Molecular (UB, UAB)", "131,85"], [107394, "Tècniques Òmiques (UAB)", "230,1"], [107390, "Visualització de Dades (UAB)", "279,9"], [43917, "Computació d'Altes Prestacions i Anàlisi de Big Data", "52,63"], [42397, "Core Bioinformatics", "122,36"], [42399, "Genòmica", "155,4"], [45779, "Pràctiques Externes", 189], [42402, "Treball de Final de Màster", "661,5"], [100780, "Bioinformàtica", "129,84"], [107523, "Evolució", "357,98"], [100770, "Evolució", "216,58"], [100777, "Genètica", "346,96"], [101959, "Genètica de poblacions *", "10,56"], [107524, "Genètica Molecular *", "329,05"], [101948, "Genòmica, proteòmica i interactòmica *", "7,1"], [100795, "Pràctiques externes", "17,6"], [107514, "Temes de Ciència Actual *", "0,25"], [100785, "Treball de Final de Grau", "11,4"], [100853, "Genètica", "309,8"], [100891, "Genètica", "176,9"], [100893, "Genòmica, proteòmica i interactòmica", "99,26"], [100885, "Laboratori integrat 2", 0], [100884, "Laboratori integrat 3", "99,36"], [100899, "Pràctiques en empreses i institucions", "9,9"], [107989, "Pràctiques Professionals", "14,4"], [100895, "Treball de Final de Grau", "11,4"], [45552, "Genòmica", "82,88"], [45554, "Pràctiques Externes", "16,2"], [42892, "Treball de Fi de Màster", "37,8"], [100944, "Genètica", "141,44"], [100947, "Genòmica, proteòmica i interactòmica", "110,04"], [100927, "Laboratori integrat 2", "134,76"], [100923, "Laboratori integrat 6", 0], [100950, "Treball de Final de Grau", "45,6"], [106223, "Vida i Evolució", "74,5"], [101963, "Genètica *", "30,8"], [104121, "Genètica Molecular d'Eucariotes *", "5,98"], [101913, "Genètica", "193,36"], [101972, "Genètica del càncer *", "19,11"], [101907, "Laboratori I", "123,52"], [101926, "Pràctiques professionals", "10,05"], [101885, "Treball de Final de Grau", "34,2"], [45796, "Genòmica Comparada", 0], [42945, "Genòmica Comparativa", "10,72"], [44402, "Una Sola Salut i Zoonosis Majors i Endèmiques", "6,55"], [42359, "Farmacologia Bàsica Avançada", "6,08"], [107514, "Temes de Ciència Actual *", "4,61"], [107990, "Aplicacions de la Ciència Genòmica", "46,93"], [101965, "Bioestadística", "291,13"], [101951, "Bioinformàtica", "325,63"], [101984, "Biologia del desenvolupament", "209,85"], [101973, "Diagnòstic genètic molecular", "193,76"], [101961, "Evolució", "205,8"], [101963, "Genètica", "290,38"], [101959, "Genètica de poblacions", "193,6"], [107576, "Genètica del Càncer", 0], [101972, "Genètica del càncer *", "39,69"], [104121, "Genètica Molecular d'Eucariotes", "164,41"], [101948, "Genòmica, proteòmica i interactòmica", "99,4"], [101947, "Laboratori integrat I", "12,6"], [101946, "Laboratori integrat II", "14,98"], [101945, "Laboratori integrat III", "111,82"], [101944, "Laboratori integrat IV", "404,11"], [101943, "Laboratori integrat V", "136,48"], [101942, "Laboratori integrat VI", "267,02"], [101980, "Mutagènesi", "186,71"], [108214, "Pràctiques Professionals", "302,4"], [101966, "Tècniques instrumentals", "92,89"], [105065, "Temes Actuals de la Bioinformàtica", "31,8"], [107514, "Temes de Ciència Actual *", "0,25"], [101976, "Treball de fi de grau", "125,4"], [42924, "Avenços Recents en Genètica", "90,58"], [42927, "Genètica Evolutiva Aplicada", "51,2"], [42925, "Genòmica", "82,43"], [44344, "Genòmica Mèdica i Bioinformàtica", "134,4"], [42926, "Metodologies i Tècniques en Genètica Molecular", "239,16"], [42931, "Pràctiques Externes", 234], [42929, "Predisposició Genètica al Càncer", "156,63"], [42930, "Risc Genètic", "78,67"], [42932, "Treball de Final de Màster", "787,5"], [107514, "Temes de Ciència Actual", "0,63"], [107514, "Temes de Ciència Actual *", "3,91"], [10700, "Pràctiques en Departaments i Serveis Hospitalaris I", 0], [100986, "Biologia molecular d'eucariotes", "98,51"], [107544, "Genètica *", "223,59"], [100979, "Laboratori integrat II", "164,4"], [100975, "Laboratori integrat VI", 0], [107514, "Temes de Ciència Actual *", "0,25"], [107514, "Temes de Ciència Actual *", "1,64"], [107990, "Aplicacions de la Ciència Genòmica", 0], [100780, "Bioinformàtica", "1,85"], [101984, "Biologia del desenvolupament", 0], [107523, "Evolució", "14,92"], [100770, "Evolució", "6,37"], [107544, "Genètica", 0], [101963, "Genètica", "8,8"], [100777, "Genètica", 0], [101959, "Genètica de poblacions", "7,04"], [107576, "Genètica del Càncer", 0], [101972, "Genètica del càncer", "2,94"], [42927, "Genètica Evolutiva Aplicada", 0], [107524, "Genètica Molecular", "3,58"], [104121, "Genètica Molecular d'Eucariotes", 0], [42925, "Genòmica", 0], [101948, "Genòmica, proteòmica i interactòmica", "3,55"], [100947, "Genòmica, proteòmica i interactòmica", 0], [101907, "Laboratori I", "2,02"], [100979, "Laboratori integrat II", 0], [101944, "Laboratori integrat IV", "7,77"], [100923, "Laboratori integrat 6", 0], [10700, "Pràctiques en Departaments i Serveis Hospitalaris I", 0], [100899, "Pràctiques en empreses i institucions", "0,9"], [100795, "Pràctiques externes", "0,4"], [101926, "Pràctiques professionals", "0,75"], [42930, "Risc Genètic", 0], [105065, "Temes Actuals de la Bioinformàtica", 0], [107514, "Temes de Ciència Actual", "0,51"], [43757, "Aplicació Multidisciplinària d'Una Sola Salut en les Zoonosis Majors i Endèmiques", "8,4"]];
+const AREA={gen:'Genètica i genòmica',mic:'Microbiologia i salut',com:'Bioinformàtica i dades',alt:'Altres àrees',tra:'Transversal'};
+const DISC={'Genètica':'gen','Genètica molecular':'gen','Genètica mèdica':'gen','Genètica del càncer':'gen','Mutagènesi':'gen','Genòmica':'gen','Genètica de poblacions':'gen','Evolució':'gen','Enginyeria genètica':'gen','Biologia molecular':'gen','Biologia del desenvolupament':'gen',
+'Bioinformàtica':'com','Ciència de dades':'com','Bioestadística':'com',
+'Microbiologia':'mic','Microbiologia ambiental':'mic','Ecologia microbiana':'mic','Microbiologia clínica':'mic','Microbiologia molecular':'mic','Microbiologia industrial':'mic','Microbiologia alimentària':'mic','Biotecnologia':'mic','Virologia':'mic','Immunologia':'mic','Epidemiologia':'mic','Una Sola Salut':'mic','Bioseguretat':'mic',
+'Biologia general':'alt','Farmacologia':'alt','Tècniques instrumentals':'alt',
+'Laboratori integrat':'tra','TFG / TFM':'tra','Pràctiques externes':'tra','Temes de ciència actual':'tra'};
+// Assignació revisada per a noms coneguts (clau = nom normalitzat en minúscules)
+const DICT={
+"aplicacions de la ciència genòmica":"Genòmica","aplicació multidisciplinària d'una sola salut en les zoonosis emergents o en situacions especials":"Una Sola Salut","aplicació multidisciplinària d'una sola salut en les zoonosis majors i endèmiques":"Una Sola Salut","una sola salut i zoonosis majors i endèmiques":"Una Sola Salut",
+"avenços recents en genètica":"Genètica","bases de dades":"Ciència de dades","bioestadística":"Bioestadística","bioinformàtica":"Bioinformàtica","core bioinformatics":"Bioinformàtica","temes actuals de la bioinformàtica":"Bioinformàtica",
+"biologia del desenvolupament":"Biologia del desenvolupament","biologia molecular d'eucariotes":"Biologia molecular","biologia molecular de procariotes":"Biologia molecular","bioseguretat":"Bioseguretat","bioseguretat i normatives":"Bioseguretat",
+"biotecnologia alimentària":"Biotecnologia; Microbiologia alimentària","biotecnologia i medi ambient":"Biotecnologia; Microbiologia ambiental","computació d'altes prestacions i anàlisi de big data":"Ciència de dades","visualització de dades":"Ciència de dades",
+"diagnòstic genètic molecular":"Genètica mèdica","risc genètic":"Genètica mèdica","diversitat de procariotes":"Microbiologia","diversitat funcional de microorganismes":"Microbiologia","fisiologia i metabolisme microbià":"Microbiologia","perspectives professionals de la microbiologia":"Microbiologia","microbiologia":"Microbiologia",
+"ecologia microbiana":"Ecologia microbiana","enginyeria genètica de microorganismes":"Enginyeria genètica","epidemiologia de les malalties infeccioses":"Epidemiologia","estructura i funció de proteïnes i disseny de fàrmacs":"Bioinformàtica",
+"evolució":"Evolució","vida i evolució":"Evolució","genètica evolutiva aplicada":"Evolució","farmacologia bàsica avançada":"Farmacologia","filogenòmica i genòmica comparativa":"Genòmica; Evolució","fonaments de biologia":"Biologia general","fonaments de microbiologia i virologia":"Microbiologia; Virologia",
+"genètica":"Genètica","genètica de poblacions":"Genètica de poblacions","genètica de poblacions i evolució molecular":"Genètica de poblacions; Evolució","genètica del càncer":"Genètica del càncer","predisposició genètica al càncer":"Genètica del càncer",
+"genètica molecular":"Genètica molecular","genètica molecular d'eucariotes":"Genètica molecular","metodologies i tècniques en genètica molecular":"Genètica molecular","mutagènesi":"Mutagènesi",
+"genòmica":"Genòmica","genòmica comparada":"Genòmica","genòmica comparativa":"Genòmica","genòmica, proteòmica i interactòmica":"Genòmica","tècniques òmiques":"Genòmica","genòmica microbiana":"Genòmica; Microbiologia","genòmica mèdica i bioinformàtica":"Genòmica; Bioinformàtica",
+"immunologia de les malalties infeccioses":"Immunologia","resposta immunitària a infeccions per patògens":"Immunologia","introducció a la microbiologia, immunologia i cultius cel·lulars":"Microbiologia; Immunologia","interaccions microorganisme hoste":"Microbiologia clínica",
+"microbiologia ambiental":"Microbiologia ambiental","microbiologia ambiental avançada":"Microbiologia ambiental","microbiologia clínica":"Microbiologia clínica","microbiologia mèdica":"Microbiologia clínica","microbiologia dels aliments":"Microbiologia alimentària","microbiologia industrial":"Microbiologia industrial",
+"microbiologia molecular":"Microbiologia molecular","mètodes de microbiologia molecular":"Microbiologia molecular","tècniques instrumentals":"Tècniques instrumentals","virologia":"Virologia","temes de ciència actual":"Temes de ciència actual"};
+// Regles per a noms nous (la primera que coincideix)
+const RULES=[[/treball de fi|treball final|^tfg|^tfm/,'TFG / TFM',1],[/pràcti(cum|ques)|pràcticum|externes/,'Pràctiques externes',1],[/laboratori/,'Laboratori integrat',1],[/ciència actual/,'Temes de ciència actual',1],
+[/bioinform/,'Bioinformàtica'],[/càncer|cancer|oncol/,'Genètica del càncer'],[/genòmica microbiana/,'Genòmica; Microbiologia'],[/òmic|omic|genòmic|proteòmic|transcriptòmic/,'Genòmica'],[/poblacions/,'Genètica de poblacions'],[/evoluci|filogen/,'Evolució'],
+[/genètica molecular/,'Genètica molecular'],[/diagnòstic genètic|risc genètic|genètica (humana|mèdica|clínica)|consell genètic/,'Genètica mèdica'],[/mutag|toxicol/,'Mutagènesi'],[/enginyeria genètica/,'Enginyeria genètica'],[/genètic|genetic|herència|citogen/,'Genètica'],
+[/virolog|virus/,'Virologia'],[/immun/,'Immunologia'],[/una sola salut|zoono/,'Una Sola Salut'],[/epidemiol/,'Epidemiologia'],[/ecologia microbiana/,'Ecologia microbiana'],[/ambient/,'Microbiologia ambiental'],[/clínica|mèdica|hoste|patògen|infecci/,'Microbiologia clínica'],
+[/aliment/,'Microbiologia alimentària'],[/industrial/,'Microbiologia industrial'],[/biotecnolog/,'Biotecnologia'],[/microbiologia molecular/,'Microbiologia molecular'],[/micro|procariot|bacteri/,'Microbiologia'],[/estadíst/,'Bioestadística'],[/dades|big data|computaci|programaci|data/,'Ciència de dades'],
+[/desenvolupament/,'Biologia del desenvolupament'],[/biologia molecular/,'Biologia molecular'],[/bioseguretat/,'Bioseguretat'],[/farmac/,'Farmacologia'],[/instrumental|tècniques/,'Tècniques instrumentals'],[/biologia/,'Biologia general']];
+const LS='nuvol-disciplines-overrides-v1';
+let OVR={};try{OVR=JSON.parse(localStorage.getItem(LS)||'{}')}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=(x,d=1)=>x.toLocaleString('ca-ES',{minimumFractionDigits:d,maximumFractionDigits:d});
+const num=v=>{if(v==null||v==='')return 0;if(typeof v==='number')return v;let s=String(v).trim().replace(/\s/g,'');if(/,\d+$/.test(s))s=s.replace(/\./g,'').replace(',','.');const x=parseFloat(s);return isFinite(x)?x:NaN};
+const clean=n=>String(n).replace(/\s+/g,' ').trim().replace(/\s*\*+\s*$/,'').replace(/\s*\([^)]*\)\s*$/,'').trim();
+const keyOf=n=>clean(n).toLowerCase().normalize('NFC');
+let rows=[],src='';
+
+// ---- lectura de fitxers ----
+async function unzip(buf){const dv=new DataView(buf),u8=new Uint8Array(buf),out={};let e=-1;for(let i=buf.byteLength-22;i>=0;i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break}}if(e<0)throw Error('No és un fitxer .xlsx vàlid');
+let p=dv.getUint32(e+16,true);const n=dv.getUint16(e+10,true),td=new TextDecoder();
+for(let k=0;k<n;k++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);const name=td.decode(u8.subarray(p+46,p+46+nl));
+const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);const data=u8.slice(ds,ds+cs);out[name]={m,data};p+=46+nl+xl+cl}
+return async name=>{const f=out[name];if(!f)return null;if(f.m===0)return td.decode(f.data);return await new Response(new Blob([f.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text()}}
+async function readXlsx(buf){const get=await unzip(buf),P=s=>new DOMParser().parseFromString(s,'application/xml');
+let path='xl/worksheets/sheet1.xml';try{const wb=P(await get('xl/workbook.xml')),sh=wb.getElementsByTagName('sheet')[0],rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+const rel=[...P(await get('xl/_rels/workbook.xml.rels')).getElementsByTagName('Relationship')].find(r=>r.getAttribute('Id')===rid);if(rel){let t=rel.getAttribute('Target');path=t.startsWith('/')?t.slice(1):'xl/'+t}}catch(e){}
+const ssx=await get('xl/sharedStrings.xml'),ss=ssx?[...P(ssx).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].map(t=>t.textContent).join('')):[];
+const doc=P(await get(path)),res=[];
+for(const r of doc.getElementsByTagName('row')){const arr=[];for(const c of r.getElementsByTagName('c')){const ref=c.getAttribute('r')||'';let col=0;for(const ch of ref.replace(/\d/g,''))col=col*26+ch.charCodeAt(0)-64;col=col?col-1:arr.length;
+const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0]?.textContent;let val;if(t==='s')val=ss[+v];else if(t==='inlineStr')val=[...c.getElementsByTagName('t')].map(x=>x.textContent).join('');else if(t==='str'||t==='b'||t==='e')val=v;else val=v==null?null:+v;arr[col]=val}
+res.push(Array.from(arr,x=>x??null))}return res}
+function readText(txt){const lines=txt.replace(/\r/g,'').split('\n').filter(l=>l.trim());const d=['\t',';',','].map(c=>[c,lines.slice(0,20).filter(l=>l.includes(c)).length]).sort((a,b)=>b[1]-a[1])[0][0];
+return lines.map(l=>{const o=[];let cur='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'&&l[i+1]==='"'){cur+='"';i++}else if(ch==='"')q=false;else cur+=ch}else if(ch==='"')q=true;else if(ch===d){o.push(cur);cur=''}else cur+=ch}o.push(cur);return o.map(s=>s.trim())})}
+
+// ---- detecció de columnes ----
+function detect(t){let h=-1,cN=-1,cH=-1,cC=-1;for(let i=0;i<Math.min(t.length,15);i++){const r=t[i]||[];const n=r.findIndex(x=>/^(nom|assignatura|nombre|name)/i.test(String(x??'').trim()));if(n>=0){h=i;cN=n;cH=r.findIndex(x=>/hore|planifica|hours|h\.?$/i.test(String(x??'')));cC=r.findIndex(x=>/^(codi|código|code)/i.test(String(x??'').trim()));break}}
+const body=t.slice(h+1).filter(r=>r&&r.some(x=>x!=null&&x!==''));const nc=Math.max(0,...body.map(r=>r.length));
+const isNum=c=>body.filter(r=>r[c]!=null&&r[c]!=='').length&&body.filter(r=>r[c]!=null&&r[c]!==''&&!isNaN(num(r[c]))).length/body.filter(r=>r[c]!=null&&r[c]!=='').length>.8;
+if(cN<0){for(let c=0;c<nc;c++)if(!isNum(c)){cN=c;break}}if(cH<0){for(let c=nc-1;c>=0;c--)if(c!==cN&&isNum(c)){cH=c;break}}if(cC<0&&cN>0&&isNum(cN-1)&&cN-1!==cH)cC=cN-1;
+if(cN<0||cH<0)throw Error('No he trobat les columnes de nom i hores');
+return body.map(r=>({code:cC>=0?String(r[cC]??'').trim():'',raw:String(r[cN]??'').trim(),h:num(r[cH]),hraw:r[cH]})).filter(r=>r.raw)}
+
+// ---- assignació ----
+function parseMap(s){const parts=String(s).split(/[;|]/).map(x=>x.trim()).filter(Boolean).map(x=>{const m=x.match(/^(.*?):\s*([\d.,]+)\s*%?$/);return m?[m[1].trim(),num(m[2])]:[x,1]});const tot=parts.reduce((a,b)=>a+b[1],0)||1;return parts.map(([d,w])=>[d,w/tot])}
+function assign(k){if(OVR[k])return{map:OVR[k],how:'manual'};if(DICT[k])return{map:DICT[k],how:'diccionari'};for(const[re,d,ok]of RULES)if(re.test(k))return{map:d,how:ok?'diccionari':'regla'};return{map:'Sense assignar',how:'cap'}}
+let S={};
+function compute(){const subj=new Map();for(const r of rows){const k=keyOf(r.raw);if(!subj.has(k))subj.set(k,{k,name:clean(r.raw),h:0,n:0,codes:new Set(),star:false});const s=subj.get(k);s.h+=isNaN(r.h)?0:r.h;s.n++;if(r.code)s.codes.add(r.code);if(/\*\s*$/.test(r.raw))s.star=true}
+const dis=new Map();for(const s of subj.values()){const a=assign(s.k);s.map=a.map;s.how=a.how;s.parts=parseMap(a.map);for(const[d,w]of s.parts){if(!dis.has(d))dis.set(d,{d,area:DISC[d]||(d==='Sense assignar'?'tra':'alt'),h:0,subj:[],codes:new Set()});const x=dis.get(d);x.h+=s.h*w;x.subj.push(s.name);s.codes.forEach(c=>x.codes.add(c))}}
+S={subj:[...subj.values()].sort((a,b)=>b.h-a.h),dis:[...dis.values()].sort((a,b)=>b.h-a.h),total:[...subj.values()].reduce((a,b)=>a+b.h,0)};render()}
+
+// ---- núvol ----
+const ctx=document.createElement('canvas').getContext('2d');const FONT='800 {s}px Archivo, system-ui, sans-serif';
+function layout(words,W,H,scale){let base=Math.min(W,H)*.2;for(let tries=0;tries<14;tries++,base*=.88){const placed=[];let ok=true;const max=words[0].h;
+for(const w of words){const f=scale==='lin'?w.h/max:Math.sqrt(w.h/max);const s=Math.max(11,base*f);ctx.font=FONT.replace('{s}',s);const m=ctx.measureText(w.d),bw=m.width+s*.22,bh=s*1.02;let done=false;
+for(let t=0;t<2600;t++){const a=t*.37,r=t*.55*Math.min(W,H)/400;const x=W/2+r*Math.cos(a)*(W/H)**.5-bw/2,y=H/2+r*Math.sin(a)/(W/H)**.5-bh/2;if(x<4||y<4||x+bw>W-4||y+bh>H-4)continue;
+if(!placed.some(p=>x<p.x+p.w&&x+bw>p.x&&y<p.y+p.hh&&y+bh>p.y)){placed.push({...w,x,y,w:bw,hh:bh,s});done=true;break}}if(!done){ok=false;break}}if(ok)return placed}return null}
+function drawCloud(){const svg=$('cloud'),W=svg.clientWidth,H=svg.clientHeight;if(!W||!S.dis)return;const inc=$('tra').checked;const ws=S.dis.filter(d=>d.h>0&&(inc||d.area!=='tra')).slice(0,+$('maxw').value||60);
+if(!ws.length){svg.innerHTML='';return}const pl=layout(ws,W,H,$('scale').value)||[];
+svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=pl.map(p=>`<text x="${(p.x+p.w/2).toFixed(1)}" y="${(p.y+p.hh*.8).toFixed(1)}" text-anchor="middle" font-family="Archivo, system-ui, sans-serif" font-weight="800" font-size="${p.s.toFixed(1)}" fill="var(--${p.area})"><title>${esc(p.d)}: ${fmt(p.h)} h</title>${esc(p.d)}</text>`).join('')}
+const fig=new ResizeObserver(()=>drawCloud());fig.observe($('fig'));
+
+// ---- taules ----
+function render(){const inc=$('tra').checked,vis=S.dis.filter(d=>inc||d.area!=='tra'),vt=vis.reduce((a,b)=>a+b.h,0),mx=Math.max(1,...S.dis.map(d=>d.h));
+const una=S.subj.filter(s=>s.how==='cap').length,reg=S.subj.filter(s=>s.how==='regla').length;
+$('kpi').innerHTML=[[fmt(S.total,0)+' h','hores totals'],[rows.length,'files llegides'],[S.subj.length,'assignatures (noms únics)'],[S.dis.length,'disciplines'],[fmt(vt,0)+' h','al núvol']].map(([a,b])=>`<div><b>${esc(a)}</b><span class="mut">${esc(b)}</span></div>`).join('')+(una||reg?`<div><b style="color:var(--acc)">${una} / ${reg}</b><span class="mut">sense assignar / per regla</span></div>`:'');
+$('legend').innerHTML=Object.entries(AREA).filter(([k])=>inc||k!=='tra').map(([k,v])=>`<span><i style="background:var(--${k})"></i>${v}</span>`).join('');
+$('tdis').innerHTML='<thead><tr><th>Disciplina</th><th>Àrea</th><th class="n">Hores</th><th class="n">% núvol</th><th class="n">% total</th><th class="n">Assign.</th><th class="n">Codis</th><th style="width:22%"></th></tr></thead><tbody>'+S.dis.map(d=>{const on=inc||d.area!=='tra';return`<tr style="${on?'':'opacity:.55'}"><td><b>${esc(d.d)}</b><div class="small mut">${esc([...new Set(d.subj)].join(' · '))}</div></td><td>${AREA[d.area]}</td><td class="n">${fmt(d.h)}</td><td class="n">${on?fmt(100*d.h/vt):'–'}</td><td class="n">${fmt(100*d.h/S.total)}</td><td class="n">${new Set(d.subj).size}</td><td class="n">${d.codes.size}</td><td><div class="bar" style="width:${(100*d.h/mx).toFixed(1)}%;background:var(--${d.area})"></div></td></tr>`}).join('')+'</tbody>';
+$('tmap').innerHTML='<thead><tr><th>Assignatura (normalitzada)</th><th>Disciplina</th><th>Origen</th><th class="n">Hores</th><th class="n">Files</th><th>Codis</th></tr></thead><tbody>'+S.subj.map(s=>`<tr><td>${esc(s.name)}${s.star?' <span class="small mut">*</span>':''}</td><td><input class="map" data-k="${esc(s.k)}" value="${esc(s.map)}" aria-label="Disciplina de ${esc(s.name)}"></td><td><span class="tag ${s.how==='regla'?'rule':s.how==='cap'?'none':s.how==='manual'?'man':''}">${s.how}</span></td><td class="n">${fmt(s.h)}</td><td class="n">${s.n}</td><td class="small">${esc([...s.codes].join(', '))}</td></tr>`).join('')+'</tbody>';
+$('traw').innerHTML='<thead><tr><th>Codi</th><th>Nom original</th><th>Nom normalitzat</th><th class="n">Hores</th></tr></thead><tbody>'+rows.map(r=>`<tr><td>${esc(r.code)}</td><td>${esc(r.raw)}</td><td>${esc(clean(r.raw))}</td><td class="n">${isNaN(r.h)?'<span style="color:var(--acc)">?</span> '+esc(r.hraw):fmt(r.h,2)}</td></tr>`).join('')+'</tbody>';
+drawCloud();window.__S=S}
+document.addEventListener('change',e=>{if(e.target.classList?.contains('map')){const k=e.target.dataset.k,v=e.target.value.trim();if(v&&v!==DICT[k])OVR[k]=v;else delete OVR[k];try{localStorage.setItem(LS,JSON.stringify(OVR))}catch(_){}compute()}});
+['tra','scale','maxw'].forEach(id=>$(id).addEventListener('change',render));
+$('clr').onclick=()=>{OVR={};try{localStorage.removeItem(LS)}catch(_){}compute()};
+
+// ---- entrada ----
+function load(t,name){try{rows=detect(t);src=name;$('status').textContent=`${name}: ${rows.length} files llegides`;compute()}catch(e){$('status').textContent='Error: '+e.message}}
+async function loadFile(f){$('status').textContent='Llegint '+f.name+'…';try{if(/\.xlsx$/i.test(f.name))load(await readXlsx(await f.arrayBuffer()),f.name);else load(readText(await f.text()),f.name)}catch(e){$('status').textContent='Error: '+e.message}}
+$('file').onchange=e=>e.target.files[0]&&loadFile(e.target.files[0]);
+const dz=document.body;dz.addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('on')});dz.addEventListener('dragleave',()=>$('drop').classList.remove('on'));dz.addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('on');e.dataTransfer.files[0]&&loadFile(e.dataTransfer.files[0])});
+$('go').onclick=()=>load(readText($('paste').value),'Text enganxat');
+$('reset').onclick=()=>load(DEFAULT_ROWS,"assignatures_GT.xlsx (exemple)");
+
+// ---- exportació ----
+const tsv=a=>a.map(r=>r.map(x=>String(x).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
+async function copy(txt,btn){try{await navigator.clipboard.writeText(txt);const o=btn.textContent;btn.textContent='Copiat ✓';setTimeout(()=>btn.textContent=o,1500)}catch(e){$('paste').value=txt;$('paste').closest('details').open=true;btn.textContent='Copia manualment des del quadre de text'}}
+const f2=x=>x.toFixed(2).replace('.',',');
+$('cpd').onclick=e=>copy(tsv([['Disciplina','Àrea','Hores','% total','Nº assignatures','Nº codis','Assignatures']].concat(S.dis.map(d=>[d.d,AREA[d.area],f2(d.h),f2(100*d.h/S.total),new Set(d.subj).size,d.codes.size,[...new Set(d.subj)].join(' · ')]))),e.target);
+$('cpm').onclick=e=>copy(tsv([['Assignatura','Disciplina','Origen','Hores','Files','Codis']].concat(S.subj.map(s=>[s.name,s.map,s.how,f2(s.h),s.n,[...s.codes].join(', ')]))),e.target);
+$('cpr').onclick=e=>copy(tsv([['Codi','Nom original','Nom normalitzat','Hores']].concat(rows.map(r=>[r.code,r.raw,clean(r.raw),isNaN(r.h)?r.hraw:f2(r.h)]))),e.target);
+function svgText(){const s=$('cloud').cloneNode(true),cs=getComputedStyle(document.documentElement);s.querySelectorAll('text').forEach(t=>t.setAttribute('fill',cs.getPropertyValue(t.getAttribute('fill').slice(4,-1)).trim()||'#333'));s.setAttribute('xmlns','http://www.w3.org/2000/svg');s.insertAdjacentHTML('afterbegin',`<rect width="100%" height="100%" fill="${getComputedStyle($('fig')).backgroundColor}"/>`);return s.outerHTML}
+let DLS=null;if(window.claude?.use)window.claude.use('downloads').then(d=>{DLS=d}).catch(()=>{});
+async function dl(blob,name){if(DLS){try{await DLS.save({filename:name,data:blob});return}catch(e){if(e&&e.code==='declined')return}}const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove()}
+$('dlsvg').onclick=()=>dl(new Blob([svgText()],{type:'image/svg+xml'}),'nuvol_disciplines.svg');
+$('dlpng').onclick=()=>{const svg=$('cloud'),W=svg.clientWidth,H=svg.clientHeight,img=new Image();img.onload=()=>{const c=document.createElement('canvas');c.width=W*2;c.height=H*2;const g=c.getContext('2d');g.scale(2,2);g.drawImage(img,0,0);c.toBlob(b=>dl(b,'nuvol_disciplines.png'))};img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svgText())};
+
+(document.fonts?document.fonts.ready:Promise.resolve()).then(()=>load(DEFAULT_ROWS,"assignatures_GT.xlsx (exemple)"));
+}
+</script>
+</body>
+</html>
